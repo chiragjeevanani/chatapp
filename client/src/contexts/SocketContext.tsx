@@ -1,6 +1,5 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
-import { Message } from '@shared/schema';
 
 interface SocketContextType {
   socket: WebSocket | null;
@@ -14,7 +13,7 @@ const SocketContext = createContext<SocketContextType | undefined>(undefined);
 export function SocketProvider({ children }: { children: ReactNode }) {
   const [socket, setSocket] = useState<WebSocket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
-  const [messageHandlers, setMessageHandlers] = useState<Set<(data: any) => void>>(new Set());
+  const messageHandlersRef = useRef<Set<(data: any) => void>>(new Set());
   const { token, isAuthenticated } = useAuth();
 
   useEffect(() => {
@@ -28,7 +27,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws?token=${token}`;
+    const host = window.location.host;
+    const wsUrl = `${protocol}//${host}/ws?token=${token}`;
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
@@ -48,7 +48,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        messageHandlers.forEach(handler => handler(data));
+        messageHandlersRef.current.forEach(handler => handler(data));
       } catch (error) {
         console.error('Failed to parse message:', error);
       }
@@ -68,13 +68,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   }, [socket]);
 
   const onMessage = useCallback((handler: (data: any) => void) => {
-    setMessageHandlers(prev => new Set(prev).add(handler));
+    messageHandlersRef.current.add(handler);
     return () => {
-      setMessageHandlers(prev => {
-        const next = new Set(prev);
-        next.delete(handler);
-        return next;
-      });
+      messageHandlersRef.current.delete(handler);
     };
   }, []);
 
