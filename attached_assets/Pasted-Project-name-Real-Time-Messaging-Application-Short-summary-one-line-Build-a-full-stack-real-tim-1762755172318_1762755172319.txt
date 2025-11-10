@@ -1,0 +1,290 @@
+Project name: Real-Time Messaging Application
+
+Short summary (one line): Build a full-stack real-time chat app with text and image messaging, JWT auth, Socket.io for realtime, MongoDB persistence, image uploads via Multer + Cloudinary, and a React frontend styled with Tailwind.
+
+Tech stack
+
+Backend: Node.js, Express, Socket.io, Mongoose, MongoDB, bcrypt, jsonwebtoken, Multer, Cloudinary SDK
+
+Frontend: React (Vite or Create React App), React Router, axios, socket.io-client, React hooks, Tailwind CSS
+
+Dev tooling: nodemon, concurrently, ESLint, Prettier
+
+Deployment: instructions for running locally and ready for deployment to Heroku / Render / Vercel (frontend)
+
+Requirements (detailed)
+Database models (Mongoose schemas)
+
+User
+
+username: String, unique, required
+
+email: String, unique, required
+
+password: String, hashed, required
+
+avatar: String (URL), optional
+
+isOnline: Boolean, default false
+
+lastSeen: Date
+
+Message
+
+messageId: String, unique (UUID)
+
+senderId: ObjectId ref User, required
+
+receiverId: ObjectId ref User, optional (used for one-to-one)
+
+roomId: String, optional (used for group chats)
+
+messageType: String enum ['text', 'image']
+
+content: String (text or image URL)
+
+timestamp: Date, default Date.now
+
+isDeleted: Boolean, default false
+
+readBy: [ObjectId] (user ids who have read this message)
+
+Include indexes on senderId, receiverId, roomId and timestamp for performance.
+
+Socket.io events (names and behavior)
+
+connection — authenticate user via token query or handshake; set user isOnline true, broadcast presence.
+
+disconnect — set user isOnline false, update lastSeen timestamp, broadcast presence.
+
+join — payload { roomId } or { userId } to join private room; ensure server joins socket to specific room channel.
+
+message — payload { messageId, senderId, receiverId, roomId?, messageType:'text', content, timestamp }. On receive: persist to DB, emit to target socket room or receiver, return acknowledgement.
+
+image — similar to message, but content will be Cloudinary URL.
+
+typing — payload { senderId, receiverId or roomId } broadcast to target user/room.
+
+stopTyping — payload same as typing.
+
+deleteMessage — payload { messageId, requesterId } — validate ownership, set isDeleted true, emit update to participants.
+
+messageRead — payload { messageId, readerId } — update readBy array, emit read receipt to sender.
+
+presence — server emits updates for user online/offline and lastSeen.
+
+Server should acknowledge emits for client reliability (emit ack callbacks).
+
+API endpoints (REST)
+
+Auth
+
+POST /api/auth/register
+Body: { username, email, password }
+Returns: { user: {id, username, email, avatar}, token }
+
+POST /api/auth/login
+Body: { email, password }
+Returns: { user, token }
+
+Users
+
+GET /api/users
+Query/page options. Returns list of users with online status, lastSeen, unread counts.
+
+Messages
+
+GET /api/messages/:userId
+Returns chat history between authenticated user and userId, with pagination. Include messages (senderId, content, messageType, timestamp, isDeleted, readBy).
+
+POST /api/messages/image
+Accepts multipart/form-data image. Use Multer to accept file, upload to Cloudinary, store message record with image URL and emit via Socket.io.
+
+DELETE /api/messages/:id
+Validate requester is sender. Soft-delete: set isDeleted true. Emit deleteMessage event.
+
+Optionally: GET /api/messages/room/:roomId for group chat.
+
+Security: protect routes with JWT middleware; bcrypt for password hashing.
+
+Frontend spec (React)
+
+Pages / Major Components
+
+Auth pages: Login, Register. Validate forms, show errors, store token in memory or localStorage.
+
+Main Chat layout: two-column responsive layout
+
+Left sidebar: user list with:
+
+All users
+
+Online/offline indicators
+
+Last seen time (show relative like "Last seen 2m ago")
+
+Unread message count badge
+
+Right chat window:
+
+Message list with sender avatar, name, timestamp
+
+Own messages right-aligned, others left-aligned
+
+Display images with preview (click to enlarge)
+
+Delivery/read status icons
+
+Typing indicator "User is typing..."
+
+Delete button on own messages (with confirmation)
+
+Auto-scroll to latest message unless user scrolled up
+
+Message input area:
+
+Text input (press Enter to send, Shift+Enter for newline)
+
+Image upload button with preview and send
+
+Send button
+
+Optional emoji picker (bonus)
+
+Notifications: in-app toasts for new messages when chat not active; optional browser notifications.
+
+Real-time behavior
+
+Connect to Socket.io server after login and authenticate via JWT handshake (token).
+
+Update user list on presence events.
+
+Emit typing and stopTyping events with debounce.
+
+Handle message and image events to append to chat and mark notifications.
+
+On reading chat, emit messageRead per message or batch.
+
+Styling
+
+Tailwind CSS for responsive design.
+
+Smooth transitions for new messages and presence changes.
+
+Mobile responsive: collapse sidebar to drawer.
+
+Image upload
+
+Use Multer to accept local file on backend endpoint POST /api/messages/image.
+
+Backend uploads file to Cloudinary and returns secure URL.
+
+Save message record with messageType: 'image' and content = Cloudinary URL.
+
+Frontend shows image preview before send and a sending state spinner.
+
+Auth & security
+
+JWT with access token expiration (e.g. 7 days) and refresh token optional.
+
+Hash passwords with bcrypt (salt rounds 10 or configurable).
+
+Secure Socket.io handshake: send token in connection query or Authorization header; server verifies token and associates socket id with user.
+
+Rate limit key endpoints (optional) and sanitize inputs to avoid injection.
+
+File structure suggestion
+/server
+  /controllers
+  /models
+  /routes
+  /services (cloudinary, socket manager)
+  /middlewares (auth, errorHandler)
+  /utils
+  server.js (Express + Socket.io bootstrap)
+  config.js
+/client
+  /src
+    /api (axios wrappers)
+    /components (Sidebar, ChatWindow, Message, MessageInput, AuthForms)
+    /contexts (AuthContext, SocketContext)
+    /hooks (useChat, useAuth)
+    /pages
+    App.jsx
+    main.jsx
+  tailwind.config.js
+package.json
+README.md
+
+Dev & testing instructions
+
+Provide seed script to create 3 demo users with avatars and credentials.
+
+Provide demo credentials in README:
+
+Demo user 1: demo1@example.com / Password123
+
+Demo user 2: demo2@example.com / Password123
+
+Demo user 3: demo3@example.com / Password123
+
+Add basic unit tests for auth and message controllers (Jest or Mocha).
+
+Provide Postman collection or curl examples for main endpoints.
+
+Environment variables
+MONGO_URI=
+JWT_SECRET=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+PORT=5000
+FRONTEND_URL=http://localhost:3000
+
+Acceptance criteria (automated/manual checks)
+
+Register and login work; token returned and used for protected routes.
+
+After login, Socket.io connection established and presence updates broadcast; online/offline statuses update in UI.
+
+One-to-one messages:
+
+Text messages delivered instantly to other user in same room.
+
+Image messages upload to Cloudinary and appear with preview.
+
+Message saved in MongoDB with correct fields.
+
+Messages show timestamps and alignments correctly.
+
+Typing indicators show while the other user types and hide after stopTyping event.
+
+Deleting own message sets isDeleted=true and removes or replaces content in UI for both participants.
+
+Read receipts: when recipient opens chat, messages get readBy updated and sender sees that messages are read.
+
+Auto-scroll to latest message unless user has intentionally scrolled up.
+
+Responsive UI with clean mobile layout.
+
+README includes setup steps, env var guide, seed users, and run scripts:
+
+npm run dev runs server and client concurrently
+
+npm run seed to create demo users
+
+Bonus: group chat support with roomId flows; dark mode toggle; emoji picker.
+
+Extra notes for the generator (constraints & preferences)
+
+Use REST API for persistent actions and Socket.io for live events.
+
+Prefer modular, well-documented code and descriptive commit messages.
+
+Include small README with setup, env vars, and demo credentials.
+
+Keep UI minimal but polished like modern chat apps (WhatsApp / Discord vibe).
+
+Provide instructions to run locally and deploy backend and frontend separately.
+
+Prioritize correctness, security and readability over premature optimization.
